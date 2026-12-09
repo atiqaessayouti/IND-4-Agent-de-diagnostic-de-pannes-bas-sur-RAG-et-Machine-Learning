@@ -4,3 +4,5 @@ __pycache__/
 *.py[cod]
 data/raw/
 results/*/
+!results/Annotation_analysis/
+!results/Annotation_analysis/**
