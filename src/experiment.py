@@ -43,6 +43,31 @@ def prediction_key(row):
     return row["method"], row["seed"], row["block_id"]
 
 
+def validate_predictions(rows, methods, seeds, evaluation):
+    expected = {
+        (method, seed, block_id)
+        for method in methods
+        for seed in seeds
+        for block_id in evaluation
+    }
+    observed = set()
+
+    for row in rows:
+        key = prediction_key(row)
+        if key not in expected:
+            raise ValueError(f"Unexpected prediction: {key}.")
+        if key in observed:
+            raise ValueError(f"Duplicate prediction: {key}.")
+        observed.add(key)
+
+    missing = expected - observed
+    if missing:
+        raise ValueError(
+            f"Incomplete experiment: {len(missing)} predictions missing. "
+            f"Examples: {list(missing)[:5]}"
+        )
+
+
 def run_manifest(args, model_metadata):
     if args.logs is not None:
         datasets = {"logs": fingerprint(args.logs), "labels": fingerprint(args.labels)}
@@ -156,6 +181,7 @@ def run(args):
                     print(f"Seed {seed}: {index}/{len(order)} incidents complete.", flush=True)
 
     rows = list(existing.values())
+    validate_predictions(rows, manifest["methods"], splits.keys(), evaluation)
     with (output / "review_template.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
         for row in build_review(rows, sessions):
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
