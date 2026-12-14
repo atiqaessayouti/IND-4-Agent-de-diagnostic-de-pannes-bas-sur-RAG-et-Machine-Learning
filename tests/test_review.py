@@ -1,4 +1,5 @@
-﻿import pytest
+﻿
+import pytest
 
 from src.metrics import BASELINE
 from src.protocol import SEEDS
@@ -13,11 +14,11 @@ def make_row(method, prediction, ground_truth, citations=None, review=None):
     return {
         "seed": SEEDS[0],
         "method": method,
-        "block_id": "blk_test_001",
+        "block_id": f"blk_test_{method}_{prediction}_{ground_truth}",
         "prediction": prediction,
         "ground_truth": ground_truth,
         "citation_ids": citations or [],
-        "review": review or {
+        "review": review if review is not None else {
             "hallucination": None,
             "source_support": None,
             "error_category": None,
@@ -32,7 +33,11 @@ def test_build_review_includes_agent_and_baseline_errors():
         make_row(BASELINE, "Anomaly", "Normal"),
         make_row(BASELINE, "Normal", "Normal"),
     ]
-    sessions = {"blk_test_001": {"events": ["event one"]}}
+
+    sessions = {
+        row["block_id"]: {"events": ["event one"]}
+        for row in rows
+    }
 
     result = list(build_review(rows, sessions))
 
@@ -47,7 +52,12 @@ def test_build_review_ignores_other_seeds():
     row = make_row("llm_rag", "Normal", "Normal")
     row["seed"] = SEEDS[1]
 
-    result = list(build_review([row], {"blk_test_001": {"events": []}}))
+    result = list(
+        build_review(
+            [row],
+            {row["block_id"]: {"events": []}},
+        )
+    )
 
     assert result == []
 
@@ -55,7 +65,9 @@ def test_build_review_ignores_other_seeds():
 def test_review_summary_calculates_rates():
     rows = [
         make_row(
-            "llm_rag", "Normal", "Normal",
+            "llm_rag",
+            "Normal",
+            "Normal",
             citations=["HDFS-01"],
             review={
                 "hallucination": False,
@@ -65,7 +77,9 @@ def test_review_summary_calculates_rates():
             },
         ),
         make_row(
-            "llm_rag", "Anomaly", "Normal",
+            "llm_rag",
+            "Normal",
+            "Anomaly",
             citations=["HDFS-02"],
             review={
                 "hallucination": True,
@@ -79,23 +93,30 @@ def test_review_summary_calculates_rates():
     result = review_summary(rows)["llm_rag"]
 
     assert result["n_reviewed"] == 2
-    assert result["n_valid_agent_outputs_reviewed"] == 2
-    assert result["n_responses_with_citations_reviewed"] == 2
-    assert result["hallucination_rate_on_valid_responses"] == 0.5
-    assert result["source_support_rate_on_responses_with_citations"] == 0.5
+    assert result["n_valid_agent_outputs_available"] == 2
+    assert result["n_hallucination_reviewed"] == 2
+    assert result["n_responses_with_citations"] == 2
+    assert result["n_source_support_reviewed"] == 2
+    assert result["hallucination_rate_on_reviewed_responses"] == 0.5
+    assert result["source_support_rate_on_reviewed_citations"] == 0.5
     assert result["error_categories"] == {"routine_event_misread": 1}
 
 
-def test_review_summary_rejects_missing_hallucination_annotation():
+def test_review_summary_accepts_missing_hallucination_annotation():
     row = make_row("llm_rag", "Normal", "Normal")
 
-    with pytest.raises(ValueError, match="hallucination"):
-        review_summary([row])
+    result = review_summary([row])["llm_rag"]
+
+    assert result["n_valid_agent_outputs_available"] == 1
+    assert result["n_hallucination_reviewed"] == 0
+    assert result["hallucination_rate_on_reviewed_responses"] is None
 
 
-def test_review_summary_rejects_missing_source_support():
+def test_review_summary_accepts_missing_source_support():
     row = make_row(
-        "llm_rag", "Normal", "Normal",
+        "llm_rag",
+        "Normal",
+        "Normal",
         citations=["HDFS-01"],
         review={
             "hallucination": False,
@@ -105,13 +126,18 @@ def test_review_summary_rejects_missing_source_support():
         },
     )
 
-    with pytest.raises(ValueError, match="source_support"):
-        review_summary([row])
+    result = review_summary([row])["llm_rag"]
+
+    assert result["n_responses_with_citations"] == 1
+    assert result["n_source_support_reviewed"] == 0
+    assert result["source_support_rate_on_reviewed_citations"] is None
 
 
 def test_review_summary_rejects_invalid_error_category():
     row = make_row(
-        "llm_rag", "Anomaly", "Normal",
+        "llm_rag",
+        "Normal",
+        "Anomaly",
         review={
             "hallucination": False,
             "source_support": None,
@@ -127,7 +153,9 @@ def test_review_summary_rejects_invalid_error_category():
 def test_review_summary_excludes_invalid_outputs_from_hallucination_rate():
     rows = [
         make_row(
-            "llm_rag", "Invalid", "Normal",
+            "llm_rag",
+            "Invalid",
+            "Normal",
             review={
                 "hallucination": None,
                 "source_support": None,
@@ -136,7 +164,9 @@ def test_review_summary_excludes_invalid_outputs_from_hallucination_rate():
             },
         ),
         make_row(
-            "llm_rag", "Normal", "Normal",
+            "llm_rag",
+            "Normal",
+            "Normal",
             review={
                 "hallucination": False,
                 "source_support": None,
@@ -149,8 +179,9 @@ def test_review_summary_excludes_invalid_outputs_from_hallucination_rate():
     result = review_summary(rows)["llm_rag"]
 
     assert result["n_reviewed"] == 2
-    assert result["n_valid_agent_outputs_reviewed"] == 1
-    assert result["hallucination_rate_on_valid_responses"] == 0.0
+    assert result["n_valid_agent_outputs_available"] == 1
+    assert result["n_hallucination_reviewed"] == 1
+    assert result["hallucination_rate_on_reviewed_responses"] == 0.0
 
 
 def test_error_categories_are_defined():
