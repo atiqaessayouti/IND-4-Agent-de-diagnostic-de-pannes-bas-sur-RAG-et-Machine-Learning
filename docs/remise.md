@@ -1,20 +1,113 @@
-# IND-4 — Plan de remise
+# IND-4 — État des livrables
 
-Le catalogue décrit IND-4 et les directives fixent les jalons et livrables. Les notes ci-dessous traduisent ces exigences en tâches de projet, sans tenir lieu de résultat ni de remise. Aucun chiffre d'exactitude, d'hallucination ou de latence n'est disponible tant que l'exécution et la revue ne sont pas terminées.
+Ce document présente l'état réel du projet IND-4 au 14 décembre 2026.
+Il distingue les résultats expérimentaux obtenus, les vérifications réalisées
+et les éléments qui restent à finaliser.
 
-## J5 — 24 novembre 2026 : résultats, ablation et erreurs
+## J5 — Résultats, ablation et analyse des erreurs
 
-1. Récupérer HDFS_v1 et vérifier le démarrage du modèle local. Lancer l'aperçu pour vérifier les dépendances, l'archive, le format des sorties et la latence indicative.
-2. Versionner le code et consigner le matériel, le modèle et le protocole ; lancer une seule fois l'expérience finale sans ajuster la configuration en fonction du test.
-3. Reporter les valeurs de `summary.json` : tableau des trois méthodes (exactitude et F1 ± écart-type, rappel par classe, sorties invalides, latence, jetons) et figure des deux écarts d'exactitude avec intervalles.
-4. Compléter la revue manuelle et calculer `review_summary.json` : fréquences par type d'erreur, taux d'hallucination, soutien des citations et dénominateurs. Choisir des cas contrastés, dont un échec, en indiquant leur critère de sélection.
+### Expérience finale
 
-## J6 — 8 décembre 2026 : article, code et soutenance
+L'expérience comparative a été exécutée avec le modèle local
+`qwen2.5:3b-instruct`.
 
-Le [brouillon de l’article](article_ind4.md) contient le résumé provisoire, l’introduction, les travaux connexes et la méthode. Les mesures et la conclusion restent explicitement à compléter avant export Word et PDF.
+- 3 graines expérimentales.
+- 100 incidents de test par graine.
+- 3 méthodes comparées.
+- 900 prédictions au total :
+  - 300 pour TF-IDF + Logistic Regression ;
+  - 300 pour LLM avec RAG ;
+  - 300 pour LLM sans retrieval.
 
-**Article Word et PDF** : 8 à 12 pages hors références, deux colonnes. Titre proposé : *La documentation technique améliore-t-elle la détection d'anomalies HDFS par un LLM local ?* Le résumé (150 à 250 mots) annonce la question, les méthodes, les résultats principaux mesurés et leur portée. L'introduction présente les contributions ; les travaux connexes positionnent l'ablation ; la méthode décrit données, partage des cas, reproductibilité et métriques ; les résultats présentent les tableaux, l'ablation et les cas annotés ; la discussion borne la généralisation ; la conclusion répond à la question sans extrapoler aux capteurs ni aux causes racines. Importer les références dans Zotero, Mendeley ou BibTeX pour uniformiser la bibliographie.
+Les résultats détaillés sont conservés dans `results/final/summary.json`
+et les prédictions dans `results/final/predictions.jsonl`.
 
-**PowerPoint modifiable, 13 diapositives** : (1) titre et équipe ; (2) problème opérationnel ; (3) question et hypothèses ; (4) données et définition d'un incident ; (5) partitions, graines et garde-fous ; (6) baseline ; (7) agent RAG ; (8) contrôle sans recherche ; (9) métriques ; (10) résultats et incertitude ; (11) cas d'erreur et citations ; (12) limites ; (13) conclusion, références clés et commande de reproduction.
+### Résultats principaux
 
-**Code** : inclure `README.md`, `requirements.txt`, les paramètres et le code source. Ne pas inclure l'archive de données ni le modèle. Utiliser `SDIA2026_IND-4_<NomDuGroupe>_article.docx`, `SDIA2026_IND-4_<NomDuGroupe>_article.pdf`, `SDIA2026_IND-4_<NomDuGroupe>_presentation.pptx` et `SDIA2026_IND-4_<NomDuGroupe>_code.zip` ou un lien de dépôt. La remise est prévue avant le début de la séance.
+| Métrique | TF-IDF + LR | LLM + RAG | LLM sans RAG |
+|---|---:|---:|---:|
+| Accuracy | 0.9733 ± 0.0058 | 0.4933 ± 0.0153 | 0.5233 ± 0.0306 |
+| Anomaly F1 | 0.9726 ± 0.0061 | 0.4280 ± 0.0514 | 0.5619 ± 0.0283 |
+| Anomaly recall | 0.9467 ± 0.0115 | 0.3467 ± 0.0416 | 0.5533 ± 0.0503 |
+| Latence p50 (ms) | 2.33 ± 0.24 | 32109.76 ± 8252.43 | 23405.92 ± 13530.05 |
+
+Les valeurs sont exprimées en moyenne ± écart-type sur les trois graines.
+
+Le baseline TF-IDF obtient les meilleures performances de classification
+et la latence la plus faible dans cette expérience. Les deux approches LLM
+présentent des performances inférieures. Le RAG apporte une possibilité
+de traçabilité par les citations, mais ne démontre pas ici une amélioration
+globale de la classification par rapport au LLM sans retrieval.
+
+Le coût direct des appels API est nul, car le modèle est exécuté localement
+avec Ollama. Ce chiffre n'inclut pas le coût matériel ni l'électricité.
+
+### Revue manuelle
+
+La revue sémantique des annotations reste partielle au 14 décembre 2026 :
+
+- Hallucinations examinées : 85 ; en attente : 88.
+- Soutien des sources examiné : 45 ; en attente : 44.
+
+Ces valeurs décrivent l'avancement de la revue et ne doivent pas être
+interprétées comme une validation complète. Les résultats de cette revue
+doivent être présentés avec cette limite.
+
+### Tests
+
+La suite de tests a été exécutée avec succès :
+
+`python -m pytest -q`
+
+Résultat : 42 tests passés.
+
+## J6 — Article, documentation et soutenance
+
+### Documents disponibles
+
+Le dossier `docs/` contient notamment :
+
+- `article_ind4.md` : brouillon de l'article scientifique ;
+- `etat_de_l_art.md` : état de l'art ;
+- `protocole.md` : protocole expérimental ;
+- `partie1_dataset_baseline.md` : présentation du dataset et du baseline ;
+- `analyse-erreurs-baseline.md` : analyse des erreurs du baseline ;
+- `script_soutenance_partie1.md` : notes de préparation de la soutenance ;
+- `plot_baseline.py` : script de visualisation du baseline.
+
+Le brouillon de l'article doit être harmonisé avec les résultats finaux
+et la limite de la revue manuelle avant sa mise en forme définitive.
+
+### Présentation
+
+La présentation PowerPoint reste à préparer ou à finaliser à partir
+des résultats validés, du protocole, des analyses et des limites
+de l'expérience.
+
+### Code et reproductibilité
+
+Le dépôt contient le code source, `README.md` et `requirements.txt`.
+Les résultats expérimentaux générés sont conservés localement dans
+`results/final/`, dossier ignoré par Git. Une archive ZIP de remise
+inclut les fichiers essentiels du code et les résultats finaux.
+
+La reproduction de l'expérience est documentée dans le README.
+Le modèle Ollama et l'archive de données doivent être disponibles
+localement pour relancer l'expérience.
+
+## Limites à signaler
+
+- Le jeu de test utilisé est équilibré entre les classes Normal et Anomaly ;
+  il ne représente pas nécessairement la prévalence réelle en production.
+- La classification porte sur les incidents/blocs étudiés et ne constitue
+  pas une identification certaine de la cause racine.
+- La revue manuelle des hallucinations et du soutien des sources est partielle.
+- Les performances des modèles LLM dépendent du modèle local et de
+  l'environnement d'exécution.
+
+## État général
+
+Le pipeline expérimental, la comparaison des trois méthodes et les tests
+automatisés ont été exécutés. Les résultats sont disponibles et documentés.
+La revue manuelle reste partielle ; l'article et la présentation doivent
+être finalisés avant la remise académique.
